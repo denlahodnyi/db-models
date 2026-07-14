@@ -1,0 +1,385 @@
+// // Use DBML to define your database structure
+// // Docs: https://dbml.dbdiagram.io/docs
+
+Table customers {
+  customer_id uuid [pk, ref: < orders.customer_id]
+  name text [not null]
+  phone text [unique]
+  email text [unique]
+  created_at timestamp [not null]
+}
+
+Table customer_addresses {
+  address_id uuid [pk]
+  customer_id uuid [not null, ref: > customers.customer_id]
+  address json
+  is_default boolean [not null, default: false]
+}
+
+enum OrderStatus {
+  created
+  preparing
+  ready
+  delivering
+  delivered
+  cancelled
+}
+
+Table orders {
+  order_id uuid [pk]
+  customer_id uuid [not null]
+  location_id uuid [not null, ref: > partner_locations.location_id]
+  recipient_name text
+  recipient_phone text
+  address json [not null]
+  status OrderStatus [not null]
+  subtotal numeric [not null]
+  operational_fee numeric [not null]
+  delivery_fee numeric [not null]
+  tips numeric [not null, default: 0]
+  products_discount_total numeric [not null]
+  order_discount_total numeric [not null]
+  total numeric [not null]
+  courier_rating int
+  order_rating int
+  review text
+  delivered_at timestamp
+  created_at timestamp [not null]
+}
+
+Table order_lines {
+  order_line_id serial [pk]
+  order_id uuid [not null, ref: > orders.order_id]
+  product_id uuid [not null, ref: > products.product_id]
+  quantity int [not null]
+  unit_price numeric [not null]
+  unit_discount numeric [not null, default: 0]
+  final_unit_price numeric [not null]
+  name text [not null]
+  created_at timestamp [not null]
+}
+
+enum PaymentMethod {
+  cash
+  credit_card
+}
+
+enum PaymentStatus {
+  pending
+  paid
+}
+
+Table payments {
+  order_id uuid [pk, ref: - orders.order_id]
+  payment_method PaymentMethod [not null]
+  payment_status PaymentStatus [not null]
+  card_last4 text [null]
+  amount numeric [not null]
+  payed_at timestamp
+  created_at timestamp [not null]
+}
+
+Table users {
+  user_id uuid [pk]
+  first_name text [not null]
+  last_name text [not null]
+  email text [not null, unique]
+  phone text [not null, unique]
+  created_at timestamp [not null]
+}
+
+enum ServiceRole {
+  admin
+  support
+  analyst
+  marketing
+}
+
+Table service_members {
+  user_id uuid [pk, ref: - users.user_id]
+  role ServiceRole [not null]
+}
+
+enum PartnerCategory {
+  food
+  shop
+  supermarket
+}
+
+Table partners {
+  partner_id uuid [pk]
+  created_by uuid [ref: > users.user_id]
+  company_name text [not null, unique]
+  category PartnerCategory [not null]
+  image_url text
+  created_at timestamp [not null]
+}
+
+enum PartnerRole {
+  owner
+  partner_admin
+  regional_manager
+}
+
+Table partner_members {
+  user_id uuid [pk, ref: < users.user_id]
+  partner_id uuid [pk, ref: < partners.partner_id]
+  role PartnerRole [not null]
+}
+
+Table favourite_partners {
+  partner_id uuid [pk, ref: > partners.partner_id]
+  customer_id uuid [pk, ref: > customers.customer_id]
+}
+
+Table partner_locations {
+  location_id uuid [pk]
+  partner_id uuid [not null, ref: > partners.partner_id]
+  address json [not null]
+  schedule json [not null]
+}
+
+enum LocationRole {
+  location_manager
+}
+
+Table partner_location_members {
+  user_id uuid [pk, ref: < users.user_id]
+  location_id uuid [pk, ref: < partner_locations.location_id]
+  role LocationRole
+}
+
+Table product_categories {
+  category_id serial [pk]
+  partner_id uuid [not null, ref: > partners.partner_id]
+  parent_id serial [ref: - product_categories.category_id]
+  name text [not null]
+  description text
+  image_url text
+  is_archived bool [not null, default: false]
+}
+
+Table products {
+  //product_key serial [pk]
+  product_id uuid [pk/*, not null*/]
+  partner_id uuid [not null, ref: > partners.partner_id]
+  category_id int [not null, ref: > product_categories.category_id]
+  name text [not null]
+  details json
+  image_url text
+  price numeric [not null]
+  //discount_type text
+  // discount_value numeric
+  is_individualy_orderable bool [not null, default: true]
+  is_archived bool [not null, default: false]
+  //effective_from timestamp [not null]
+  //effective_to timestamp
+  //is_current bool [not null]
+  created_at timestamp [not null]
+}
+
+Table favourite_products {
+  customer_id uuid [pk, ref: > customers.customer_id]
+  product_id uuid [pk, ref: > products.product_id]
+}
+
+Table stock_items {
+  item_id serial [pk]
+  partner_id uuid [not null, ref: > partners.partner_id]
+  name text [not null]
+  units text [not null]
+}
+
+Table product_to_stock_items {
+  product_id uuid [pk, ref: > products.product_id]
+  stock_item_id int [pk, ref: > stock_items.item_id]
+  required_quantity int [not null]
+}
+
+Table stock_item_arrivals {
+  arrival_id serial [pk]
+  location_id uuid [not null, ref: > partner_locations.location_id]
+  item_id int [not null, ref: > stock_items.item_id]
+  quantity int [not null]
+  arrival_date date [not null]
+}
+
+Table product_option_groups {
+  group_id serial [pk]
+  name text [not null]
+  is_required bool [not null, default: false]
+}
+
+Table product_to_product_options {
+  product_id uuid [pk, ref: > products.product_id]
+  option_for_id uuid [pk, ref: > products.product_id]
+  options_group_id int [ref: > product_option_groups.group_id]
+  min_quantity int [not null, default: 0]
+  max_quantity int
+  default_quantity int [not null]
+  price_override numeric
+}
+
+Table order_lines_to_product_options {
+  order_line_id int [pk, ref: > order_lines.order_line_id]
+  option_for_id uuid [pk, ref: > product_to_product_options.option_for_id]
+  product_id uuid [pk, ref: > product_to_product_options.product_id]
+  quantity int [not null]
+  price numeric [not null]
+  name text
+  // TODO: add unit_discount
+}
+
+enum CourierStatus {
+  offline
+  online
+  available
+  busy
+  break
+}
+
+Table couriers {
+  courier_id uuid [pk]
+  first_name text [not null]
+  last_name text [not null]
+  phone text [not null, unique]
+  driver_license text [unique]
+  status CourierStatus [not null]
+  created_at timestamp [not null]
+}
+
+Table order_assignments {
+  event_id serial [pk]
+  order_id uuid [not null, ref: > orders.order_id]
+  courier_id uuid [not null, ref: > couriers.courier_id]
+  assigned_at timestamp [not null]
+  unassigned_at timestamp
+  reason text
+}
+
+enum VehicleType {
+  car
+  bicycle
+  motorbike
+  scooter
+}
+
+Table vehicles {
+  vehicle_id serial [pk]
+  partner_id uuid [ref: > partners.partner_id]
+  type VehicleType [not null]
+  vehicle_number text [unique]
+  model text
+  created_at timestamp [not null]
+}
+
+Table courier_vehicles {
+  vehicle_id serial [pk, ref: > vehicles.vehicle_id]
+  courier_id uuid [pk, ref: > couriers.courier_id]
+  assigned_at timestamp [pk]
+}
+
+enum ActivityState {
+  shift
+  waiting
+  //delivering
+  returning
+  break
+}
+
+Table courier_activity {
+  activity_id uuid [pk]
+  courier_id uuid [not null, ref: > couriers.courier_id]
+  order_id uuid [ref: > orders.order_id]
+  vehicle_id int [ref: > vehicles.vehicle_id]
+  activity_state ActivityState [not null]
+  start_at timestamp [not null]
+  end_at timestamp
+}
+
+Table coupons {
+  coupon_id uuid [pk]
+  promotion_id int [not null, ref: - promotions.promotion_id]
+  code text [not null]
+  start_at timestamp
+  end_at timestamp
+  max_uses int [default: 1]
+  max_uses_per_customer int [not null, default: 1]
+  created_at timestamp [not null]
+}
+
+enum PromotionType {
+  discount
+  free_delivery
+  // free_product
+  buy_x_get_y
+}
+
+enum DiscountType {
+  percentage
+  fixed_amount
+  // free_delivery
+  // free_product
+  // free
+  // buy_x_get_y
+}
+
+enum PromotionActivation {
+  coupon
+  automatic
+}
+
+Table promotions {
+  promotion_id serial [pk]
+  name text [not null]
+  activation PromotionActivation [not null]
+  promo_type PromotionType [not null]
+  discount_type DiscountType
+  discount_value numeric
+  start_at timestamp
+  end_at timestamp
+  new_customer_only boolean [default: false]
+  min_order_price numeric
+  created_at timestamp [not null]
+}
+
+Table used_promotions {
+  promotion_id int [pk, ref: > promotions.promotion_id]
+  customer_id uuid [pk, ref: > customers.customer_id]
+  order_id uuid [ref: - orders.order_id]
+  used_at timestamp [not null]
+}
+
+Table promotion_to_products {
+  promotion_id int [pk, ref: > promotions.promotion_id]
+  product_id uuid [pk, ref: > products.product_id]
+}
+// Includes promotions for order
+Table promotion_to_partners {
+  promotion_id int [pk, ref: > promotions.promotion_id]
+  partner_id uuid [pk, ref: > partners.partner_id]
+}
+
+Table promotion_bundle_products {
+  bundle_id serial [pk]
+  product_id uuid [ref: > products.product_id]
+  quantity int [not null]
+}
+
+Table promotion_reward_products {
+  reward_id serial [pk]
+  product_id uuid [ref: > products.product_id]
+  quantity int [not null]
+}
+
+Table promotion_bundle_rewards {
+  promotion_id int [pk, ref: > promotions.promotion_id]
+  bundle_id int [pk, ref: > promotion_bundle_products.bundle_id]
+  reward_id int [pk, ref: > promotion_reward_products.reward_id]
+}
+
+Table order_promotions {
+  order_id uuid [pk, ref: > orders.order_id]
+  promotion_id itn [pk, ref: > promotions.promotion_id]
+  amount numeric [not null]
+}
